@@ -1,0 +1,48 @@
+name: Non-JUPAS Monitor
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      send_test:
+        description: "勾選此項只發送測試通知到手機"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nonjupas-monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run monitor script
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ "${{ inputs.send_test }}" = "true" ]; then
+            python3 monitor.py --test
+          else
+            python3 monitor.py
+          fi
+
+      - name: Save seen posts state
+        if: ${{ !inputs.send_test }}
+        run: |
+          if [ -n "$(git status --porcelain seen_posts.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add seen_posts.json
+            git commit -m "chore: update seen posts"
+            git push
+          fi
